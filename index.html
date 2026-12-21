@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Jarvis</title>
+<style>
+  body { margin:0; background:#050b18; color:#7fdbff; font-family:-apple-system,sans-serif;
+         display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+         min-height:100vh; padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom); box-sizing:border-box; }
+  h1 { letter-spacing:8px; font-weight:200; margin-top:40px; }
+  #orb { width:160px; height:160px; border-radius:50%; border:2px solid #7fdbff;
+         background:radial-gradient(circle,#0a3a5c,#050b18); box-shadow:0 0 40px #7fdbff55;
+         transition:all .3s; }
+  #orb.listening { box-shadow:0 0 80px #7fdbff; transform:scale(1.1); }
+  #orb.speaking { box-shadow:0 0 80px #ffdc00; border-color:#ffdc00; }
+  #log { width:100%; max-width:500px; height:30vh; overflow-y:auto; font-size:15px; }
+  .me { color:#aaa; text-align:right; margin:6px 0; }
+  .ai { color:#7fdbff; margin:6px 0; }
+  button { background:none; border:1px solid #7fdbff; color:#7fdbff; padding:16px 40px;
+           border-radius:30px; font-size:18px; margin-bottom:30px; }
+</style>
+</head>
+<body>
+<h1>JARVIS</h1>
+<div id="orb"></div>
+<div id="log"></div>
+<button id="btn">Sprechen</button>
+
+<script>
+const log = document.getElementById('log');
+const orb = document.getElementById('orb');
+const btn = document.getElementById('btn');
+
+function add(cls, text) {
+  const d = document.createElement('div');
+  d.className = cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+
+function say(text) {
+  add('ai', text);
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE';
+  u.onstart = () => orb.className = 'speaking';
+  u.onend = () => orb.className = '';
+  speechSynthesis.speak(u);
+}
+
+const jokes = [
+  'Warum können Geister so schlecht lügen? Weil man sie so leicht durchschaut.',
+  'Was sagt ein Bildschirm zum Strom? Du bringst mich zum Leuchten.',
+  'Wie nennt man einen Bumerang, der nicht zurückkommt? Stock.'
+];
+
+function handle(raw) {
+  const t = raw.toLowerCase();
+  add('me', raw);
+
+  if (t.includes('uhr') || t.includes('zeit')) {
+    return say('Es ist ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr.');
+  }
+  if (t.includes('datum') || t.includes('welcher tag') || t.includes('heute')) {
+    return say('Heute ist ' + new Date().toLocaleDateString('de-DE', {weekday:'long', day:'numeric', month:'long', year:'numeric'}) + '.');
+  }
+  if (t.includes('timer')) {
+    const m = t.match(/(\d+)\s*(sekunde|minute)/);
+    if (m) {
+      const secs = parseInt(m[1]) * (m[2] === 'minute' ? 60 : 1);
+      setTimeout(() => say('Dein Timer ist abgelaufen.'), secs * 1000);
+      return say('Timer gestellt auf ' + m[1] + ' ' + m[2] + (m[1] == 1 ? '' : 'n') + '. Lass die Seite dafür geöffnet.');
+    }
+    return say('Sag zum Beispiel: Timer 5 Minuten.');
+  }
+  if (t.includes('witz')) {
+    return say(jokes[Math.floor(Math.random() * jokes.length)]);
+  }
+  if (t.startsWith('suche') || t.startsWith('such ')) {
+    const q = raw.replace(/^such\w*\s*/i, '');
+    window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank');
+    return say('Ich suche nach ' + q + '.');
+  }
+  if (/(mal|plus|minus|geteilt)/.test(t)) {
+    const expr = t.replace(/ mal /g,'*').replace(/ plus /g,'+').replace(/ minus /g,'-').replace(/ geteilt durch /g,'/').replace(/[^0-9+\-*/.() ]/g,'');
+    try {
+      const r = Function('return (' + expr + ')')();
+      if (isFinite(r)) return say('Das ergibt ' + r + '.');
+    } catch(e) {}
+  }
+  if (t.includes('wer bist du') || t.includes('hallo')) {
+    return say('Ich bin Jarvis, dein Assistent. Frag mich nach Uhrzeit, Datum, Timer, Witzen oder Rechenaufgaben.');
+  }
+  say('Das kann ich noch nicht. Aber man kann mir neue Fähigkeiten beibringen.');
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) {
+  say('Dein Browser unterstützt keine Spracherkennung.');
+} else {
+  const rec = new SR();
+  rec.lang = 'de-DE';
+  rec.onstart = () => orb.className = 'listening';
+  rec.onend = () => { if (orb.className === 'listening') orb.className = ''; };
+  rec.onresult = e => handle(e.results[0][0].transcript);
+  rec.onerror = () => { orb.className = ''; };
+  btn.onclick = () => { speechSynthesis.cancel(); rec.start(); };
+}
+</script>
+</body>
+</html>
