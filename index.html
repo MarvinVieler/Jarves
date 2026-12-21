@@ -35,6 +35,14 @@ const log = document.getElementById('log');
 const orb = document.getElementById('orb');
 const btn = document.getElementById('btn');
 
+let deVoice = null;
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  deVoice = voices.find(v => v.lang && v.lang.startsWith('de')) || null;
+}
+pickVoice();
+speechSynthesis.onvoiceschanged = pickVoice;
+
 function add(cls, text) {
   const d = document.createElement('div');
   d.className = cls; d.textContent = text;
@@ -45,8 +53,19 @@ function say(text) {
   add('ai', text);
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'de-DE';
+  if (deVoice) u.voice = deVoice;
+  u.volume = 1;
   u.onstart = () => orb.className = 'speaking';
   u.onend = () => orb.className = '';
+  u.onerror = () => orb.className = '';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// Schaltet die Sprachausgabe frei. Muss direkt beim Fingertipp laufen.
+function unlockSpeech() {
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
   speechSynthesis.speak(u);
 }
 
@@ -60,7 +79,7 @@ function handle(raw) {
   const t = raw.toLowerCase();
   add('me', raw);
 
-  if (t.includes('uhr') || t.includes('zeit')) {
+  if (t.includes('uhr') || t.includes('zeit') || t.includes('spät')) {
     return say('Es ist ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + ' Uhr.');
   }
   if (t.includes('datum') || t.includes('welcher tag') || t.includes('heute')) {
@@ -90,7 +109,7 @@ function handle(raw) {
       if (isFinite(r)) return say('Das ergibt ' + r + '.');
     } catch(e) {}
   }
-  if (t.includes('wer bist du') || t.includes('hallo')) {
+  if (t.includes('wer bist du') || t.includes('hallo') || t === 'hi') {
     return say('Ich bin Jarvis, dein Assistent. Frag mich nach Uhrzeit, Datum, Timer, Witzen oder Rechenaufgaben.');
   }
   say('Das kann ich noch nicht. Aber man kann mir neue Fähigkeiten beibringen.');
@@ -106,7 +125,10 @@ if (!SR) {
   rec.onend = () => { if (orb.className === 'listening') orb.className = ''; };
   rec.onresult = e => handle(e.results[0][0].transcript);
   rec.onerror = () => { orb.className = ''; };
-  btn.onclick = () => { speechSynthesis.cancel(); rec.start(); };
+  btn.onclick = () => {
+    unlockSpeech();
+    rec.start();
+  };
 }
 </script>
 </body>
